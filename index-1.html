@@ -1,0 +1,272 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EV Charge Finder X</title>
+
+<style>
+body{
+margin:0;
+font-family:Segoe UI,Roboto,sans-serif;
+background:#0f0f0f;
+color:white;
+}
+
+.light{
+background:#f5f5f5;
+color:black;
+}
+
+header{
+padding:15px;
+text-align:center;
+background:black;
+border-bottom:2px solid #00ffcc;
+}
+
+.container{
+padding:20px;
+max-width:500px;
+margin:auto;
+}
+
+.card{
+background:#1c1c1c;
+padding:15px;
+border-radius:12px;
+margin-bottom:15px;
+border:1px solid #333;
+}
+
+button{
+width:100%;
+padding:12px;
+border:none;
+border-radius:8px;
+margin-top:8px;
+font-weight:bold;
+cursor:pointer;
+}
+
+#map{
+width:100%;
+height:250px;
+border-radius:12px;
+margin-bottom:15px;
+border:1px solid #333;
+}
+
+#scannerContainer{
+display:none;
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:black;
+z-index:10;
+}
+
+video{
+width:100%;
+height:100%;
+object-fit:cover;
+}
+
+.scanRegion{
+position:absolute;
+top:30%;
+left:10%;
+width:80%;
+height:40%;
+border:2px solid #00ffcc;
+}
+
+.scanLine{
+width:100%;
+height:2px;
+background:#00ffcc;
+animation:scan 2s linear infinite;
+}
+
+@keyframes scan{
+0%{transform:translateY(0)}
+100%{transform:translateY(200px)}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+<h1>EV Charge Finder X 🔋</h1>
+<div onclick="toggleMode()" style="cursor:pointer;color:#00ffcc;">Switch Theme</div>
+</header>
+
+<div class="container">
+
+<div id="map">
+<iframe id="mapFrame" width="100%" height="100%" style="border:0"
+src="https://maps.google.com/maps?q=Chennai%20EV%20charging&t=&z=13&ie=UTF8&iwloc=&output=embed"></iframe>
+</div>
+
+<button onclick="getLocation()" style="background:white;color:black;">Detect My Location 📍</button>
+<p id="locationText">Waiting for location...</p>
+
+<div class="card">
+<h3>Indian Oil EV Station</h3>
+<p>Distance: 2.1 km | Fast Charging</p>
+<button onclick="selectStation('Indian Oil')">Select Station</button>
+</div>
+
+<div class="card">
+<h3>HP EV Station</h3>
+<p>Distance: 4.5 km | Standard Charging</p>
+<button onclick="selectStation('HP')">Select Station</button>
+</div>
+
+<div id="billSection">
+<h2 style="color:#00ffcc;">Charging Dashboard ⚡</h2>
+<p id="stationName"></p>
+
+<label>Select Parking Slot</label>
+<select id="slotNumber">
+<option>A-101 (Ultra Fast)</option>
+<option>A-102 (Fast)</option>
+<option>B-201 (Standard)</option>
+</select>
+
+<div style="background:#222;padding:20px;border-radius:10px;margin-top:15px;text-align:center;">
+<p>Status: <span id="chargingStatus" style="color:#00ffcc;">READY</span></p>
+<p><span id="unitsConsumed" style="font-size:2rem;">0.00</span> kWh</p>
+
+<div style="width:100%;height:8px;background:#444;border-radius:4px;">
+<div id="progressBar" style="width:0%;height:100%;background:#00ffcc;"></div>
+</div>
+</div>
+
+<div style="display:flex;gap:10px;margin-top:10px;">
+<button id="startBtn" onclick="startCharging()" style="background:#00ff88;">Start</button>
+<button id="stopBtn" onclick="stopCharging()" style="background:#ff4444;color:white;display:none;">Stop & Pay</button>
+</div>
+
+<div id="billOutput"></div>
+
+<div id="postPaymentActions" style="display:none;text-align:center;margin-top:10px;">
+<p id="paymentMessage"></p>
+<button onclick="downloadReceipt()">Download Receipt 📄</button>
+</div>
+
+</div>
+
+</div>
+
+<script>
+
+let selectedStation="";
+let ratePerUnit=18;
+let chargingInterval;
+let units=0;
+let charging=false;
+let finalBill={};
+
+function toggleMode(){
+document.body.classList.toggle("light");
+}
+
+function getLocation(){
+const loc=document.getElementById("locationText");
+
+if(navigator.geolocation){
+navigator.geolocation.getCurrentPosition(pos=>{
+
+let lat=pos.coords.latitude;
+let lon=pos.coords.longitude;
+
+loc.innerText="Latitude: "+lat+" | Longitude: "+lon;
+
+document.getElementById("mapFrame").src=
+"https://maps.google.com/maps?q="+lat+","+lon+"&z=15&output=embed";
+
+});
+}else{
+loc.innerText="Location not supported";
+}
+}
+
+function selectStation(name){
+selectedStation=name;
+document.getElementById("stationName").innerText="Selected Station: "+name;
+}
+
+function startCharging(){
+
+if(selectedStation===""){
+alert("Select station first");
+return;
+}
+
+charging=true;
+units=0;
+
+document.getElementById("chargingStatus").innerText="CHARGING";
+document.getElementById("startBtn").style.display="none";
+document.getElementById("stopBtn").style.display="block";
+
+chargingInterval=setInterval(()=>{
+
+units+=0.12;
+
+document.getElementById("unitsConsumed").innerText=units.toFixed(2);
+
+let progress=(units/20)*100;
+
+document.getElementById("progressBar").style.width=progress+"%";
+
+},800);
+
+}
+
+function stopCharging(){
+
+clearInterval(chargingInterval);
+
+let cost=units*ratePerUnit;
+let gst=cost*0.18;
+let total=cost+gst;
+
+finalBill={units:units,total:total};
+
+document.getElementById("chargingStatus").innerText="STOPPED";
+
+document.getElementById("billOutput").innerHTML=
+"Units: "+units.toFixed(2)+" kWh<br>Total: ₹"+total.toFixed(2);
+
+document.getElementById("postPaymentActions").style.display="block";
+document.getElementById("paymentMessage").innerText="Payment Successful ✅";
+
+}
+
+function downloadReceipt(){
+
+let text=
+"EV Charge Finder X\n"+
+"Station: "+selectedStation+"\n"+
+"Units: "+finalBill.units.toFixed(2)+" kWh\n"+
+"Total: ₹"+finalBill.total.toFixed(2);
+
+let blob=new Blob([text],{type:"text/plain"});
+
+let link=document.createElement("a");
+link.href=URL.createObjectURL(blob);
+link.download="EV_receipt.txt";
+link.click();
+
+}
+
+</script>
+
+</body>
+</html>
